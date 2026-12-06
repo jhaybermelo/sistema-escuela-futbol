@@ -1,3 +1,9 @@
 {$DOMAIN} {
 	reverse_proxy frontend:80
 }
+
+# Sistema Heladería (otro compose, red externa "proxy"). Define HELADERIA_DOMAIN en .env
+{$HELADERIA_DOMAIN:heladeria.localhost} {
+	encode gzip
+	reverse_proxy heladeria-frontend:80
+}

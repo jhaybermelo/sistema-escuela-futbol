@@ -69,6 +69,7 @@ services:
       - frontend
     networks:
       - escuela-futbol-net
+      - proxy
 
 volumes:
   pgdata:
@@ -79,3 +80,6 @@ volumes:
 networks:
   escuela-futbol-net:
     driver: bridge
+  # Red compartida con el sistema de heladería (docker network create proxy)
+  proxy:
+    external: true
