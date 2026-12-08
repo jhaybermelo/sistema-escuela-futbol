@@ -49,8 +49,14 @@ async def run_billing_job():
 
 async def run_reminder_job():
     """Corre todos los días: envía recordatorios de mensualidades próximas a vencer
-    y de mensualidades vencidas, evitando reenvíos gracias al NotificationLog."""
+    y de mensualidades vencidas, evitando reenvíos gracias al NotificationLog.
+    No hace nada si el envío automático está apagado en Configuración."""
     async with AsyncSessionLocal() as db:
+        config = await SchoolConfigRepository(db).get()
+        await db.commit()
+        if not config.envio_automatico:
+            logger.info("[JOB_RECORDATORIOS] envío automático desactivado")
+            return
         resultado = await ReminderService(db).enviar_recordatorios()
         logger.info(f"[JOB_RECORDATORIOS] {resultado}")
 

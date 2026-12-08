@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -11,14 +13,28 @@ class NotificationLogRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def existe(self, mensualidad_id: int, tipo: str, canal: str) -> bool:
-        stmt = select(NotificationLog.id).where(
+    async def get(self, mensualidad_id: int, tipo: str, canal: str) -> NotificationLog | None:
+        stmt = select(NotificationLog).where(
             NotificationLog.mensualidad_id == mensualidad_id,
             NotificationLog.tipo == tipo,
             NotificationLog.canal == canal,
         )
         result = await self.db.execute(stmt)
-        return result.scalar_one_or_none() is not None
+        return result.scalar_one_or_none()
+
+    async def ultimo_envio(self, alumno_id: int, tipo: str) -> datetime | None:
+        stmt = select(func.max(NotificationLog.enviado_en)).where(
+            NotificationLog.alumno_id == alumno_id,
+            NotificationLog.tipo == tipo,
+            NotificationLog.exitoso.is_(True),
+        )
+        return (await self.db.execute(stmt)).scalar_one()
+
+    async def update(self, registro: NotificationLog, data: dict) -> NotificationLog:
+        for key, value in data.items():
+            setattr(registro, key, value)
+        await self.db.flush()
+        return registro
 
     async def list(
         self,

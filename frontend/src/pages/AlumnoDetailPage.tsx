@@ -7,6 +7,7 @@ import * as alumnosApi from '../api/alumnos'
 import * as mensualidadesApi from '../api/mensualidades'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/Button'
+import { AvisosAlumnoCard } from '../components/AvisosAlumnoCard'
 import { getErrorMessage } from '../lib/errors'
 
 export default function AlumnoDetailPage() {
@@ -123,6 +124,8 @@ export default function AlumnoDetailPage() {
               <dd className="text-slate-800">{alumno.acudiente_email ?? '—'}</dd>
             </dl>
           </div>
+
+          {isAdmin && <AvisosAlumnoCard alumnoId={alumno.id} />}
 
           {isAdmin && resumen && (
             <div className="rounded-lg border border-slate-200 bg-white p-4">

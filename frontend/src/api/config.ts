@@ -8,6 +8,7 @@ export interface SchoolConfigInput {
   dias_recordatorio_previo?: number
   fecha_inicio?: string | null
   meses_gracia_pago?: number
+  envio_automatico?: boolean
 }
 
 export async function getConfig() {

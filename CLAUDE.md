@@ -80,7 +80,7 @@ Each `Pago` **snapshots** `alumno_nombre`, `categoria_nombre`, `acudiente_nombre
 
 ### Scheduler (`core/scheduler.py`)
 
-APScheduler `AsyncIOScheduler`, in-process, single backend instance assumed (do not run the backend with multiple workers/replicas — jobs would double-fire; see the comment in `docker-compose.prod.yml`'s backend `command:`). Two daily cron jobs: billing (`generar_historial_todos` + `marcar_vencidas`) and reminders (`ReminderService.enviar_recordatorios`, dedup'd via the `(mensualidad_id, tipo, canal)` unique constraint on `NotificationLog`).
+APScheduler `AsyncIOScheduler`, in-process, single backend instance assumed (do not run the backend with multiple workers/replicas — jobs would double-fire; see the comment in `docker-compose.prod.yml`'s backend `command:`). Two daily cron jobs: billing (`generar_historial_todos` + `marcar_vencidas`) and reminders (`ReminderService.enviar_recordatorios`: one grouped message per student, only `previo_vencimiento` and `vencido`; a successful `(mensualidad_id, tipo, canal)` `NotificationLog` row suppresses resends, a failed one is retried and updated in place). The `bloqueo` (suspension) message is **never** automatic: an admin sends it from the student detail page (`POST /api/notificaciones/alumnos/{id}/enviar`). WhatsApp goes through Meta's Cloud API with pre-approved templates (names and local text copies in `reminder_service.py`) and is active whenever the token and phone number ID are set. `SchoolConfig.envio_automatico` (default off) gates only the scheduled reminder job; manual sends ignore it.
 
 ### Role scoping
 

@@ -1,4 +1,6 @@
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,37 +11,100 @@ from app.models.mensualidad import Mensualidad
 from app.repositories.mensualidad_repository import MensualidadRepository
 from app.repositories.notification_log_repository import NotificationLogRepository
 from app.repositories.school_config_repository import SchoolConfigRepository
-from app.services.notification_service import enviar_email, enviar_whatsapp
+from app.services.notification_service import (
+    email_activo,
+    enviar_email,
+    enviar_whatsapp,
+    whatsapp_activo,
+)
 
 logger = get_logger("notificaciones", settings.LOG_DIR)
 
+# Nombre de cada plantilla tal como está registrada en WhatsApp Manager.
+PLANTILLAS = {
+    "previo_vencimiento": "nombre_mensualidad_por_vencer",
+    "vencido": "mensualidad_vencida",
+    "bloqueo": "mensualidad_bloqueo",
+}
 
-def _mensaje(alumno: Alumno, mensualidad: Mensualidad, tipo: str) -> str:
+# Copia de las plantillas de Meta, para el email y la vista previa. WhatsApp envía
+# el texto aprobado en Meta: si se edita allá, hay que actualizarlo aquí.
+_CONTACTO = "3122888330"
+TEXTOS = {
+    "previo_vencimiento": (
+        "Hola {0} 👋\n\nTe recordamos que la mensualidad de {1} por valor de {2} vence el {3}.\n\n"
+        "Si ya realizaste el pago, por favor envíanos el comprobante. Para dudas, escríbenos al "
+        + _CONTACTO
+        + ".\n\n¡Gracias por apoyar su proceso deportivo! ⚽\nEscuela de Fútbol Yiverth Estrella"
+    ),
+    "vencido": (
+        "Hola {0} 👋\n\nLa mensualidad de {1} presenta un saldo pendiente de {2}, vencido desde el {3}."
+        "\n\nTe agradecemos ponerte al día. Si ya realizaste el pago, envíanos el comprobante al "
+        + _CONTACTO
+        + ".\n\nEscuela de Fútbol Yiverth Estrella ⚽"
+    ),
+    "bloqueo": (
+        "Hola {0} 👋\n\n{1} tiene un saldo pendiente de {2} mensualidades y se cumplió el plazo límite "
+        "de pago. Por este motivo no podrá asistir a los entrenamientos hasta ponerse al día.\n\n"
+        "Para pagar o resolver dudas, escríbenos al "
+        + _CONTACTO
+        + "\n\nEscuela de Fútbol Yiverth Estrella ⚽"
+    ),
+}
+
+
+@dataclass
+class Aviso:
+    """Un único mensaje para un alumno, aunque cubra varias mensualidades."""
+
+    tipo: str
+    alumno: Alumno
+    # Mensualidad con la que se registra el envío (y se evita repetirlo).
+    mensualidad: Mensualidad
+    parametros: list[str]
+    meses: int
+
+    @property
+    def texto(self) -> str:
+        return TEXTOS[self.tipo].format(*self.parametros)
+
+
+def _saldo(mensualidad: Mensualidad) -> Decimal:
+    return mensualidad.monto - sum((p.monto for p in mensualidad.pagos), Decimal(0))
+
+
+def _pesos(valor: Decimal) -> str:
+    return "$" + f"{valor:,.0f}".replace(",", ".")
+
+
+def construir_aviso(tipo: str, sin_pagar: list[Mensualidad], hoy: date) -> Aviso | None:
+    """Arma el aviso de un alumno a partir de sus mensualidades sin pagar, ordenadas
+    por periodo. Devuelve None si no hay nada que avisar de ese tipo."""
+    deudas = [m for m in sin_pagar if _saldo(m) > 0]
+    if tipo == "previo_vencimiento":
+        deudas = [m for m in deudas if m.fecha_vencimiento >= hoy][:1]
+    else:
+        deudas = [m for m in deudas if m.fecha_vencimiento < hoy]
+    if not deudas:
+        return None
+
+    alumno = deudas[0].alumno
+    parametros = [alumno.acudiente_nombre, f"{alumno.nombres} {alumno.apellidos}"]
     if tipo == "bloqueo":
-        return (
-            f"Hola {alumno.acudiente_nombre}, {alumno.nombres} {alumno.apellidos} tiene mensualidades "
-            f"pendientes desde hace varios meses y se cumplió el plazo límite de pago. Por este motivo, "
-            f"no se podrá recibir al niño en los entrenamientos hasta que se ponga al día con las "
-            f"mensualidades pendientes."
-        )
-    if tipo == "vencido":
-        return (
-            f"Hola {alumno.acudiente_nombre}, la mensualidad de {alumno.nombres} {alumno.apellidos} "
-            f"correspondiente al periodo {mensualidad.periodo_inicio} - {mensualidad.periodo_fin} "
-            f"venció el {mensualidad.fecha_vencimiento} y sigue pendiente de pago."
-        )
-    return (
-        f"Hola {alumno.acudiente_nombre}, te recordamos que la mensualidad de "
-        f"{alumno.nombres} {alumno.apellidos} vence el {mensualidad.fecha_vencimiento}."
-    )
+        parametros.append(str(len(deudas)))
+    else:
+        total = sum((_saldo(m) for m in deudas), Decimal(0))
+        parametros += [_pesos(total), deudas[0].fecha_vencimiento.strftime("%d/%m/%Y")]
+    return Aviso(tipo, alumno, deudas[-1], parametros, len(deudas))
 
 
-def _mensaje_bloqueo_profesor(alumno: Alumno) -> str:
-    categoria_nombre = alumno.categoria.nombre if alumno.categoria else ""
-    return (
-        f"Aviso: el alumno {alumno.nombres} {alumno.apellidos} (categoría {categoria_nombre}) no ha "
-        f"pagado la mensualidad y no debe ser recibido en el entrenamiento hasta ponerse al día."
-    )
+def canales_disponibles(alumno: Alumno) -> list[str]:
+    canales = []
+    if whatsapp_activo() and alumno.acudiente_telefono:
+        canales.append("whatsapp")
+    if email_activo() and alumno.acudiente_email:
+        canales.append("email")
+    return canales
 
 
 class ReminderService:
@@ -48,151 +113,78 @@ class ReminderService:
         self.mensualidad_repo = MensualidadRepository(db)
         self.log_repo = NotificationLogRepository(db)
 
-    async def _procesar(self, mensualidad: Mensualidad, tipo: str) -> tuple[int, int]:
-        alumno = mensualidad.alumno
-        mensaje = _mensaje(alumno, mensualidad, tipo)
-        enviados, fallidos = 0, 0
+    async def enviar(self, aviso: Aviso, forzar: bool = False) -> list[dict]:
+        """Envía el aviso por los canales configurados. Sin `forzar`, omite los canales
+        donde ya salió con éxito; los fallidos sí se reintentan."""
+        resultados = []
+        for canal in canales_disponibles(aviso.alumno):
+            registro = await self.log_repo.get(aviso.mensualidad.id, aviso.tipo, canal)
+            if registro and registro.exitoso and not forzar:
+                continue
 
-        if alumno.acudiente_email and not await self.log_repo.existe(mensualidad.id, tipo, "email"):
+            error = None
             try:
-                await enviar_email(
-                    alumno.acudiente_email,
-                    f"Recordatorio de mensualidad - {alumno.nombres} {alumno.apellidos}",
-                    mensaje,
-                )
-                await self.log_repo.create(
-                    {
-                        "alumno_id": alumno.id,
-                        "mensualidad_id": mensualidad.id,
-                        "tipo": tipo,
-                        "canal": "email",
-                        "exitoso": True,
-                        "detalle_error": None,
-                    }
-                )
-                enviados += 1
+                if canal == "whatsapp":
+                    await enviar_whatsapp(
+                        aviso.alumno.acudiente_telefono, PLANTILLAS[aviso.tipo], aviso.parametros
+                    )
+                else:
+                    await enviar_email(
+                        aviso.alumno.acudiente_email,
+                        f"Recordatorio de mensualidad - {aviso.parametros[1]}",
+                        aviso.texto,
+                    )
             except Exception as e:  # noqa: BLE001 - se registra el error, no debe interrumpir el job
-                await self.log_repo.create(
-                    {
-                        "alumno_id": alumno.id,
-                        "mensualidad_id": mensualidad.id,
-                        "tipo": tipo,
-                        "canal": "email",
-                        "exitoso": False,
-                        "detalle_error": str(e)[:500],
-                    }
+                error = str(e)[:500]
+                logger.warning(
+                    f"[{canal.upper()}_FALLIDO] mensualidad_id={aviso.mensualidad.id} "
+                    f"tipo={aviso.tipo} error={e}"
                 )
-                fallidos += 1
-                logger.warning(f"[EMAIL_FALLIDO] mensualidad_id={mensualidad.id} error={e}")
 
-        if alumno.acudiente_telefono and not await self.log_repo.existe(mensualidad.id, tipo, "whatsapp"):
-            try:
-                await enviar_whatsapp(alumno.acudiente_telefono, mensaje)
-                await self.log_repo.create(
-                    {
-                        "alumno_id": alumno.id,
-                        "mensualidad_id": mensualidad.id,
-                        "tipo": tipo,
-                        "canal": "whatsapp",
-                        "exitoso": True,
-                        "detalle_error": None,
-                    }
-                )
-                enviados += 1
-            except Exception as e:  # noqa: BLE001
-                await self.log_repo.create(
-                    {
-                        "alumno_id": alumno.id,
-                        "mensualidad_id": mensualidad.id,
-                        "tipo": tipo,
-                        "canal": "whatsapp",
-                        "exitoso": False,
-                        "detalle_error": str(e)[:500],
-                    }
-                )
-                fallidos += 1
-                logger.warning(f"[WHATSAPP_FALLIDO] mensualidad_id={mensualidad.id} error={e}")
-
-        return enviados, fallidos
-
-    async def _procesar_bloqueo(self, mensualidad: Mensualidad) -> tuple[int, int]:
-        """Avisa al acudiente y a los profesores de la categoría del alumno que se
-        cumplió el plazo límite de pago. Se ata a una mensualidad_id concreta (la que
-        cruzó el umbral de meses de gracia) para que, igual que 'vencido', el
-        UniqueConstraint de NotificationLog impida reenviarlo una vez ya se avisó."""
-        alumno = mensualidad.alumno
-        enviados, fallidos = 0, 0
-
-        ea, fa = await self._procesar(mensualidad, "bloqueo")
-        enviados += ea
-        fallidos += fa
-
-        if not await self.log_repo.existe(mensualidad.id, "bloqueo", "whatsapp_profesor"):
-            categoria = alumno.categoria
-            profesores = [p for p in (categoria.profesores if categoria else []) if p.activo and p.telefono]
-            mensaje = _mensaje_bloqueo_profesor(alumno)
-            exitoso, detalle_error = False, None
-            if not profesores:
-                detalle_error = "La categoría no tiene ningún profesor con teléfono registrado"
+            datos = {"exitoso": error is None, "detalle_error": error}
+            if registro:
+                await self.log_repo.update(registro, {**datos, "enviado_en": datetime.now(timezone.utc)})
             else:
-                for profesor in profesores:
-                    try:
-                        await enviar_whatsapp(profesor.telefono, mensaje)
-                        exitoso = True
-                    except Exception as e:  # noqa: BLE001
-                        detalle_error = str(e)[:500]
-                        logger.warning(
-                            f"[WHATSAPP_PROFESOR_FALLIDO] mensualidad_id={mensualidad.id} "
-                            f"profesor_id={profesor.id} error={e}"
-                        )
-
-            await self.log_repo.create(
-                {
-                    "alumno_id": alumno.id,
-                    "mensualidad_id": mensualidad.id,
-                    "tipo": "bloqueo",
-                    "canal": "whatsapp_profesor",
-                    "exitoso": exitoso,
-                    "detalle_error": None if exitoso else detalle_error,
-                }
-            )
-            if exitoso:
-                enviados += 1
-            else:
-                fallidos += 1
-
-        return enviados, fallidos
+                await self.log_repo.create(
+                    {
+                        "alumno_id": aviso.alumno.id,
+                        "mensualidad_id": aviso.mensualidad.id,
+                        "tipo": aviso.tipo,
+                        "canal": canal,
+                        **datos,
+                    }
+                )
+            # Se confirma uno por uno: si el proceso se corta, lo ya enviado no se repite.
+            await self.db.commit()
+            resultados.append({"canal": canal, **datos})
+        return resultados
 
     async def enviar_recordatorios(self) -> dict:
+        """Envío automático: solo 'próxima a vencer' y 'vencida'. El aviso de bloqueo
+        nunca sale de aquí, lo envía el administrador desde la ficha del alumno."""
         config = await SchoolConfigRepository(self.db).get()
         hoy = date.today()
-        fecha_objetivo = hoy + timedelta(days=config.dias_recordatorio_previo)
+        limite = hoy + timedelta(days=config.dias_recordatorio_previo)
 
-        por_vencer = await self.mensualidad_repo.list_por_vencer(fecha_objetivo)
-        vencidas = await self.mensualidad_repo.list_vencidas()
+        por_alumno: dict[int, list[Mensualidad]] = {}
+        for mensualidad in await self.mensualidad_repo.list_sin_pagar():
+            if mensualidad.alumno.estado == "activo":
+                por_alumno.setdefault(mensualidad.alumno_id, []).append(mensualidad)
 
         revisadas, enviados, fallidos = 0, 0, 0
-        for mensualidad in por_vencer:
-            revisadas += 1
-            e, f = await self._procesar(mensualidad, "previo_vencimiento")
-            enviados += e
-            fallidos += f
-        for mensualidad in vencidas:
-            revisadas += 1
-            e, f = await self._procesar(mensualidad, "vencido")
-            enviados += e
-            fallidos += f
-
-        vencidas_por_alumno: dict[int, list[Mensualidad]] = {}
-        for mensualidad in vencidas:
-            vencidas_por_alumno.setdefault(mensualidad.alumno_id, []).append(mensualidad)
-
-        for lista in vencidas_por_alumno.values():
-            lista.sort(key=lambda m: m.periodo_inicio)
-            if len(lista) > config.meses_gracia_pago:
-                e, f = await self._procesar_bloqueo(lista[config.meses_gracia_pago])
-                enviados += e
-                fallidos += f
+        for sin_pagar in por_alumno.values():
+            previo = construir_aviso("previo_vencimiento", sin_pagar, hoy)
+            if previo and previo.mensualidad.fecha_vencimiento > limite:
+                previo = None
+            for aviso in (previo, construir_aviso("vencido", sin_pagar, hoy)):
+                if aviso is None:
+                    continue
+                revisadas += 1
+                for resultado in await self.enviar(aviso):
+                    if resultado["exitoso"]:
+                        enviados += 1
+                    else:
+                        fallidos += 1
 
         await self.db.commit()
         logger.info(f"[RECORDATORIOS] revisadas={revisadas} enviados={enviados} fallidos={fallidos}")

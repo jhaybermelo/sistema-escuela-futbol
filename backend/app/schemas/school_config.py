@@ -11,6 +11,7 @@ class SchoolConfigUpdate(BaseModel):
     dias_recordatorio_previo: int | None = Field(default=None, ge=0, le=30)
     fecha_inicio: date | None = None
     meses_gracia_pago: int | None = Field(default=None, ge=0, le=6)
+    envio_automatico: bool | None = None
 
 
 class SchoolConfigResponse(BaseModel):
@@ -20,5 +21,6 @@ class SchoolConfigResponse(BaseModel):
     dias_recordatorio_previo: int
     fecha_inicio: date | None
     meses_gracia_pago: int
+    envio_automatico: bool
 
     model_config = {"from_attributes": True}

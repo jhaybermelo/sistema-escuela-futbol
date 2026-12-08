@@ -10,7 +10,7 @@ logger = get_logger("notificaciones", settings.LOG_DIR)
 
 
 async def enviar_email(destinatario: str, asunto: str, cuerpo: str) -> None:
-    if not settings.SMTP_HOST or not settings.SMTP_USER:
+    if not email_activo():
         raise RuntimeError("SMTP no configurado (SMTP_HOST/SMTP_USER faltantes)")
 
     mensaje = EmailMessage()
@@ -29,20 +29,50 @@ async def enviar_email(destinatario: str, asunto: str, cuerpo: str) -> None:
     )
 
 
-async def enviar_whatsapp(telefono: str, mensaje: str) -> None:
-    """Envía un mensaje de WhatsApp usando la API gratuita de CallMeBot.
+def whatsapp_activo() -> bool:
+    return bool(settings.WHATSAPP_TOKEN and settings.WHATSAPP_PHONE_NUMBER_ID)
 
-    El número debe haber activado previamente el bot de CallMeBot (enviándole
-    "I allow callmebot to send me messages" por WhatsApp) para poder recibir mensajes.
+
+def email_activo() -> bool:
+    return bool(settings.SMTP_HOST and settings.SMTP_USER)
+
+
+def _numero_internacional(telefono: str) -> str:
+    """Deja solo dígitos y antepone 57 a los celulares colombianos de 10 dígitos."""
+    digitos = "".join(c for c in telefono if c.isdigit())
+    if len(digitos) == 10 and digitos.startswith("3"):
+        return "57" + digitos
+    if len(digitos) == 12 and digitos.startswith("57"):
+        return digitos
+    raise ValueError(f"Teléfono no válido para WhatsApp: {telefono!r}")
+
+
+async def enviar_whatsapp(telefono: str, plantilla: str, parametros: list[str]) -> None:
+    """Envía una plantilla aprobada por Meta (WhatsApp Cloud API).
+
+    Que no lance error significa que Meta aceptó el mensaje, no que ya se entregó
+    (para saber eso habría que recibir webhooks).
     """
-    if not settings.CALLMEBOT_API_KEY:
-        raise RuntimeError("CallMeBot no configurado (CALLMEBOT_API_KEY faltante)")
+    if not whatsapp_activo():
+        raise RuntimeError("WhatsApp sin configurar")
 
-    params = {
-        "phone": telefono,
-        "text": mensaje,
-        "apikey": settings.CALLMEBOT_API_KEY,
+    cuerpo = {
+        "messaging_product": "whatsapp",
+        "to": _numero_internacional(telefono),
+        "type": "template",
+        "template": {
+            "name": plantilla,
+            "language": {"code": "es_CO"},
+            "components": [
+                {"type": "body", "parameters": [{"type": "text", "text": p} for p in parametros]}
+            ],
+        },
     }
     async with httpx.AsyncClient(timeout=15) as client:
-        response = await client.get("https://api.callmebot.com/whatsapp.php", params=params)
-        response.raise_for_status()
+        response = await client.post(
+            f"https://graph.facebook.com/v23.0/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages",
+            headers={"Authorization": f"Bearer {settings.WHATSAPP_TOKEN}"},
+            json=cuerpo,
+        )
+    if response.is_error:
+        raise RuntimeError(f"Meta respondió {response.status_code}: {response.text[:400]}")

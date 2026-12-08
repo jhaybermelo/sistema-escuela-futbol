@@ -15,7 +15,7 @@ class NotificationLog(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     alumno_id: Mapped[int] = mapped_column(ForeignKey("alumnos.id"))
     mensualidad_id: Mapped[int] = mapped_column(ForeignKey("mensualidades.id"))
-    tipo: Mapped[str] = mapped_column(String(30))  # previo_vencimiento|vencido
+    tipo: Mapped[str] = mapped_column(String(30))  # previo_vencimiento|vencido|bloqueo
     canal: Mapped[str] = mapped_column(String(20))  # email|whatsapp
     enviado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     exitoso: Mapped[bool] = mapped_column(Boolean)

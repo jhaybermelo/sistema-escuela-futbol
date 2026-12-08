@@ -19,6 +19,7 @@ export default function SchoolConfigPage() {
     dias_recordatorio_previo: '',
     fecha_inicio: '',
     meses_gracia_pago: '',
+    envio_automatico: false,
   })
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function SchoolConfigPage() {
         dias_recordatorio_previo: String(data.dias_recordatorio_previo),
         fecha_inicio: data.fecha_inicio ?? '',
         meses_gracia_pago: String(data.meses_gracia_pago),
+        envio_automatico: data.envio_automatico,
       })
     }
   }, [data])
@@ -44,6 +46,7 @@ export default function SchoolConfigPage() {
         dias_recordatorio_previo: Number(form.dias_recordatorio_previo),
         fecha_inicio: form.fecha_inicio || null,
         meses_gracia_pago: Number(form.meses_gracia_pago),
+        envio_automatico: form.envio_automatico,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['school-config'] })
@@ -114,7 +117,7 @@ export default function SchoolConfigPage() {
             fecha de ingreso sea anterior. Déjala vacía si no quieres limitar el histórico.
           </p>
           <Input
-            label="Meses de gracia antes de bloquear por mora (0-6)"
+            label="Meses de gracia antes de suspender por mora (0-6)"
             type="number"
             min="0"
             max="6"
@@ -122,10 +125,21 @@ export default function SchoolConfigPage() {
             onChange={(e) => setForm({ ...form, meses_gracia_pago: e.target.value })}
           />
           <p className="text-xs text-slate-400">
-            Mensualidades vencidas consecutivas que se toleran antes de avisar que el alumno no debe ser
-            recibido en el entrenamiento. 0 = se avisa apenas se vence la mensualidad del mes en curso; 1 =
-            se permite quedar un mes sin pagar antes de avisar; y así sucesivamente. El aviso se envía una
-            sola vez al acudiente y a los profesores de la categoría del alumno.
+            Mensualidades vencidas que se toleran antes de suspender al alumno. El aviso de suspensión
+            solo se envía a mano desde la ficha del alumno; si todavía no supera este plazo, verás una
+            advertencia antes de enviarlo.
+          </p>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={form.envio_automatico}
+              onChange={(e) => setForm({ ...form, envio_automatico: e.target.checked })}
+            />
+            Enviar recordatorios automáticamente cada día (8:00 a. m.)
+          </label>
+          <p className="text-xs text-slate-400">
+            Incluye mensualidades próximas a vencer y vencidas. Los envíos manuales funcionan aunque esté
+            desactivado.
           </p>
           <div className="flex justify-end pt-2">
             <Button type="submit" disabled={mutation.isPending}>

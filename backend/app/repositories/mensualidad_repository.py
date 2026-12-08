@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.alumno import Alumno
-from app.models.categoria import Categoria
 from app.models.mensualidad import Mensualidad
 
 
@@ -90,29 +89,15 @@ class MensualidadRepository:
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def list_por_vencer(self, fecha_objetivo: date) -> list[Mensualidad]:
+    async def list_sin_pagar(self, alumno_id: int | None = None) -> list[Mensualidad]:
         stmt = (
             select(Mensualidad)
-            .options(selectinload(Mensualidad.alumno))
-            .where(
-                Mensualidad.estado.in_(["pendiente", "parcial"]),
-                Mensualidad.fecha_vencimiento == fecha_objetivo,
-            )
-        )
-        result = await self.db.execute(stmt)
-        return list(result.scalars().all())
-
-    async def list_vencidas(self) -> list[Mensualidad]:
-        stmt = (
-            select(Mensualidad)
-            .options(
-                selectinload(Mensualidad.alumno)
-                .selectinload(Alumno.categoria)
-                .selectinload(Categoria.profesores)
-            )
-            .where(Mensualidad.estado == "vencido")
+            .options(selectinload(Mensualidad.alumno), selectinload(Mensualidad.pagos))
+            .where(Mensualidad.estado != "pagado")
             .order_by(Mensualidad.periodo_inicio)
         )
+        if alumno_id is not None:
+            stmt = stmt.where(Mensualidad.alumno_id == alumno_id)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 

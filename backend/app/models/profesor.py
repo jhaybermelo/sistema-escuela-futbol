@@ -12,9 +12,7 @@ profesor_categoria = Table(
 
 
 class Profesor(Base):
-    """Profesor de una o varias categorías, solo para recibir el aviso de WhatsApp de
-    alumnos en mora — no tiene cuenta de acceso al sistema (a diferencia de un
-    Usuario con rol 'entrenador')."""
+    """Profesor de una o varias categorías. No tiene acceso al sistema."""
 
     __tablename__ = "profesores"
 

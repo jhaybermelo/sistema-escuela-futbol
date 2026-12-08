@@ -44,6 +44,7 @@ export interface SchoolConfig {
   dias_recordatorio_previo: number
   fecha_inicio: string | null
   meses_gracia_pago: number
+  envio_automatico: boolean
 }
 
 export type EstadoMensualidad = 'pendiente' | 'parcial' | 'pagado' | 'vencido'
@@ -72,6 +73,20 @@ export interface ResumenAlumno {
 
 export type TipoNotificacion = 'previo_vencimiento' | 'vencido' | 'bloqueo'
 export type CanalNotificacion = 'email' | 'whatsapp' | 'whatsapp_profesor'
+
+export interface AvisoPreview {
+  tipo: TipoNotificacion
+  disponible: boolean
+  mensaje: string | null
+  advertencia: string | null
+  ultimo_envio: string | null
+}
+
+export interface AvisosAlumno {
+  telefono: string
+  canales: CanalNotificacion[]
+  avisos: AvisoPreview[]
+}
 
 export interface NotificationLog {
   id: number

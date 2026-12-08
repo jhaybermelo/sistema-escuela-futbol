@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, Integer, Numeric, String
+from sqlalchemy import Boolean, Date, Integer, Numeric, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -21,6 +21,8 @@ class SchoolConfig(Base):
     # backfillear un alumno, el histórico nunca arranca antes de esta fecha aunque
     # su fecha_ingreso sea anterior.
     fecha_inicio: Mapped[date | None] = mapped_column(Date, nullable=True)
-    # Mensualidades vencidas consecutivas toleradas antes de bloquear al alumno
-    # (avisar a acudiente y profesor). 0 = se avisa apenas se vence la del mes actual.
+    # Mensualidades vencidas toleradas antes de suspender al alumno. Solo genera una
+    # advertencia al enviar a mano el aviso de suspensión.
     meses_gracia_pago: Mapped[int] = mapped_column(Integer, default=0)
+    # Solo controla el job diario de recordatorios; el envío manual no depende de esto.
+    envio_automatico: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

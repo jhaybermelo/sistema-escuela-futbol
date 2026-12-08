@@ -37,8 +37,7 @@ export default function ProfesoresPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-800">Profesores</h1>
           <p className="mt-1 text-sm text-slate-500">
-            No tienen acceso al sistema — solo reciben por WhatsApp el aviso cuando un alumno de su
-            categoría no ha pagado y no debe ser recibido en el entrenamiento.
+            No tienen acceso al sistema. Se registran para asignarlos a sus categorías.
           </p>
         </div>
         <Button onClick={() => setShowForm(true)} className="gap-2">
@@ -165,7 +164,7 @@ function ProfesorFormModal({ profesor, onClose }: { profesor?: Profesor; onClose
         />
         <Input label="Nombre" required className="uppercase" value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <Input
-          label="Teléfono (WhatsApp)"
+          label="Teléfono"
           required
           value={telefono}
           onChange={(e) => setTelefono(e.target.value)}
@@ -218,11 +217,6 @@ function CategoriasProfesorModal({ profesor, onClose }: { profesor: Profesor; on
         {categorias?.items.length === 0 && (
           <p className="text-sm text-slate-400">No hay categorías configuradas.</p>
         )}
-        <p className="pt-2 text-xs text-slate-400">
-          Cuando un alumno de alguna de estas categorías llegue al límite de meses de gracia sin pagar
-          (configurable en Configuración), este profesor recibirá un WhatsApp avisando que no debe
-          recibirlo en el entrenamiento.
-        </p>
       </div>
       <div className="flex justify-end gap-2 pt-4">
         <Button type="button" variant="secondary" onClick={onClose}>

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -23,6 +24,33 @@ class NotificationLogListResponse(BaseModel):
     page: int
     size: int
     pages: int
+
+
+TipoAviso = Literal["previo_vencimiento", "vencido", "bloqueo"]
+
+
+class AvisoPreview(BaseModel):
+    tipo: TipoAviso
+    disponible: bool
+    mensaje: str | None
+    advertencia: str | None
+    ultimo_envio: datetime | None
+
+
+class AvisosAlumnoResponse(BaseModel):
+    telefono: str
+    canales: list[str]
+    avisos: list[AvisoPreview]
+
+
+class EnviarAvisoRequest(BaseModel):
+    tipo: TipoAviso
+
+
+class EnvioCanalResult(BaseModel):
+    canal: str
+    exitoso: bool
+    detalle_error: str | None
 
 
 class EnviarRecordatoriosResult(BaseModel):
