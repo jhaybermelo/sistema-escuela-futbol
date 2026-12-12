@@ -21,6 +21,7 @@ from app.routers import (
     reportes,
     public,
     importaciones,
+    whatsapp_webhook,
 )
 
 
@@ -60,6 +61,7 @@ app.include_router(dashboard.router, prefix="/api")
 app.include_router(reportes.router, prefix="/api")
 app.include_router(public.router, prefix="/api")
 app.include_router(importaciones.router, prefix="/api")
+app.include_router(whatsapp_webhook.router, prefix="/api")
 
 
 @app.get("/api/health")

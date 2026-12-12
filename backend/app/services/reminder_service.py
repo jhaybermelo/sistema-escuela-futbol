@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -118,19 +118,19 @@ class ReminderService:
         donde ya salió con éxito; los fallidos sí se reintentan."""
         resultados = []
         for canal in canales_disponibles(aviso.alumno):
-            registro = await self.log_repo.get(aviso.mensualidad.id, aviso.tipo, canal)
-            if registro and registro.exitoso and not forzar:
+            if not forzar and await self.log_repo.existe_exitoso(aviso.mensualidad.id, aviso.tipo, canal):
                 continue
 
-            error = None
+            error, wamid = None, None
+            destinatario = (
+                aviso.alumno.acudiente_telefono if canal == "whatsapp" else aviso.alumno.acudiente_email
+            )
             try:
                 if canal == "whatsapp":
-                    await enviar_whatsapp(
-                        aviso.alumno.acudiente_telefono, PLANTILLAS[aviso.tipo], aviso.parametros
-                    )
+                    wamid = await enviar_whatsapp(destinatario, PLANTILLAS[aviso.tipo], aviso.parametros)
                 else:
                     await enviar_email(
-                        aviso.alumno.acudiente_email,
+                        destinatario,
                         f"Recordatorio de mensualidad - {aviso.parametros[1]}",
                         aviso.texto,
                     )
@@ -142,18 +142,19 @@ class ReminderService:
                 )
 
             datos = {"exitoso": error is None, "detalle_error": error}
-            if registro:
-                await self.log_repo.update(registro, {**datos, "enviado_en": datetime.now(timezone.utc)})
-            else:
-                await self.log_repo.create(
-                    {
-                        "alumno_id": aviso.alumno.id,
-                        "mensualidad_id": aviso.mensualidad.id,
-                        "tipo": aviso.tipo,
-                        "canal": canal,
-                        **datos,
-                    }
-                )
+            await self.log_repo.create(
+                {
+                    "alumno_id": aviso.alumno.id,
+                    "mensualidad_id": aviso.mensualidad.id,
+                    "tipo": aviso.tipo,
+                    "canal": canal,
+                    "estado": "enviado" if error is None else "fallido",
+                    "destinatario": destinatario,
+                    "mensaje": aviso.texto,
+                    "wamid": wamid,
+                    **datos,
+                }
+            )
             # Se confirma uno por uno: si el proceso se corta, lo ya enviado no se repite.
             await self.db.commit()
             resultados.append({"canal": canal, **datos})

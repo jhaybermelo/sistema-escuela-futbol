@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     # WhatsApp Cloud API (Meta)
     WHATSAPP_TOKEN: str = ""
     WHATSAPP_PHONE_NUMBER_ID: str = ""
+    # Solo para el webhook que informa entregado/leído.
+    WHATSAPP_APP_SECRET: str = ""
+    WHATSAPP_VERIFY_TOKEN: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

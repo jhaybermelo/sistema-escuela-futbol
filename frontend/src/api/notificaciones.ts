@@ -1,12 +1,14 @@
 import { api } from './client'
-import type { AvisosAlumno, CanalNotificacion, ListResponse, NotificationLog, TipoNotificacion } from '../types'
+import type { AvisosAlumno, CanalNotificacion, EstadoEnvio, ListResponse, NotificationLog, TipoNotificacion } from '../types'
 
 export async function getNotificaciones(params: {
   page?: number
   size?: number
   tipo?: TipoNotificacion
   canal?: CanalNotificacion
-  exitoso?: boolean
+  estado?: EstadoEnvio
+  search?: string
+  alumno_id?: number
 }) {
   const { data } = await api.get<ListResponse<NotificationLog>>('/notificaciones', { params })
   return data

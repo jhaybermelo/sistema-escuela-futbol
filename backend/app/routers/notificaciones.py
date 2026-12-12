@@ -41,6 +41,9 @@ def _to_response(registro: NotificationLog) -> NotificationLogResponse:
         enviado_en=registro.enviado_en,
         exitoso=registro.exitoso,
         detalle_error=registro.detalle_error,
+        estado=registro.estado,
+        destinatario=registro.destinatario,
+        mensaje=registro.mensaje,
     )
 
 
@@ -51,11 +54,12 @@ async def list_notificaciones(
     alumno_id: int | None = None,
     tipo: str | None = None,
     canal: str | None = None,
-    exitoso: bool | None = None,
+    estado: str | None = None,
+    search: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     repo = NotificationLogRepository(db)
-    items, total = await repo.list(page, size, alumno_id=alumno_id, tipo=tipo, canal=canal, exitoso=exitoso)
+    items, total = await repo.list(page, size, alumno_id=alumno_id, tipo=tipo, canal=canal, estado=estado, search=search)
     return NotificationLogListResponse(
         items=[_to_response(r) for r in items],
         total=total,

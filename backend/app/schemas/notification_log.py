@@ -14,6 +14,9 @@ class NotificationLogResponse(BaseModel):
     enviado_en: datetime
     exitoso: bool
     detalle_error: str | None
+    estado: str
+    destinatario: str
+    mensaje: str
 
     model_config = {"from_attributes": True}
 

@@ -88,6 +88,8 @@ export interface AvisosAlumno {
   avisos: AvisoPreview[]
 }
 
+export type EstadoEnvio = 'enviado' | 'entregado' | 'leido' | 'fallido'
+
 export interface NotificationLog {
   id: number
   alumno_id: number
@@ -98,6 +100,9 @@ export interface NotificationLog {
   enviado_en: string
   exitoso: boolean
   detalle_error: string | null
+  estado: EstadoEnvio
+  destinatario: string
+  mensaje: string
 }
 
 export interface ImportPeriodoPreview {

@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.alumno import Alumno
 from app.models.notification_log import NotificationLog
 
 
@@ -13,13 +14,17 @@ class NotificationLogRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get(self, mensualidad_id: int, tipo: str, canal: str) -> NotificationLog | None:
-        stmt = select(NotificationLog).where(
+    async def existe_exitoso(self, mensualidad_id: int, tipo: str, canal: str) -> bool:
+        stmt = select(NotificationLog.id).where(
             NotificationLog.mensualidad_id == mensualidad_id,
             NotificationLog.tipo == tipo,
             NotificationLog.canal == canal,
+            NotificationLog.exitoso.is_(True),
         )
-        result = await self.db.execute(stmt)
+        return (await self.db.execute(stmt.limit(1))).first() is not None
+
+    async def get_by_wamid(self, wamid: str) -> NotificationLog | None:
+        result = await self.db.execute(select(NotificationLog).where(NotificationLog.wamid == wamid))
         return result.scalar_one_or_none()
 
     async def ultimo_envio(self, alumno_id: int, tipo: str) -> datetime | None:
@@ -30,12 +35,6 @@ class NotificationLogRepository:
         )
         return (await self.db.execute(stmt)).scalar_one()
 
-    async def update(self, registro: NotificationLog, data: dict) -> NotificationLog:
-        for key, value in data.items():
-            setattr(registro, key, value)
-        await self.db.flush()
-        return registro
-
     async def list(
         self,
         page: int = 1,
@@ -43,7 +42,8 @@ class NotificationLogRepository:
         alumno_id: int | None = None,
         tipo: str | None = None,
         canal: str | None = None,
-        exitoso: bool | None = None,
+        estado: str | None = None,
+        search: str | None = None,
     ) -> tuple[list[NotificationLog], int]:
         conditions = []
         if alumno_id:
@@ -52,8 +52,11 @@ class NotificationLogRepository:
             conditions.append(NotificationLog.tipo == tipo)
         if canal:
             conditions.append(NotificationLog.canal == canal)
-        if exitoso is not None:
-            conditions.append(NotificationLog.exitoso == exitoso)
+        if estado:
+            conditions.append(NotificationLog.estado == estado)
+        if search:
+            nombre = Alumno.nombres + " " + Alumno.apellidos
+            conditions.append(NotificationLog.alumno.has(nombre.ilike(f"%{search}%")))
 
         count_stmt = select(func.count()).select_from(NotificationLog)
         list_stmt = select(NotificationLog).options(selectinload(NotificationLog.alumno))

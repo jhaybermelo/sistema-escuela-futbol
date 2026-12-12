@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Send } from 'lucide-react'
@@ -44,7 +45,12 @@ export function AvisosAlumnoCard({ alumnoId }: { alumnoId: number }) {
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <h2 className="mb-3 text-sm font-semibold text-slate-500">Mensajes al acudiente</h2>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-slate-500">Mensajes al acudiente</h2>
+        <Link to={`/notificaciones?alumno_id=${alumnoId}`} className="text-xs text-green-700 hover:underline">
+          Ver historial
+        </Link>
+      </div>
       {sinCanales && (
         <p className="mb-3 text-xs text-amber-600">
           No hay un canal de envío disponible: WhatsApp está sin configurar o el alumno no tiene contacto.

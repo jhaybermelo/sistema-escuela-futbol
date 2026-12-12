@@ -47,11 +47,12 @@ def _numero_internacional(telefono: str) -> str:
     raise ValueError(f"Teléfono no válido para WhatsApp: {telefono!r}")
 
 
-async def enviar_whatsapp(telefono: str, plantilla: str, parametros: list[str]) -> None:
-    """Envía una plantilla aprobada por Meta (WhatsApp Cloud API).
+async def enviar_whatsapp(telefono: str, plantilla: str, parametros: list[str]) -> str | None:
+    """Envía una plantilla aprobada por Meta (WhatsApp Cloud API) y devuelve el ID
+    del mensaje.
 
     Que no lance error significa que Meta aceptó el mensaje, no que ya se entregó
-    (para saber eso habría que recibir webhooks).
+    (eso lo informa después el webhook).
     """
     if not whatsapp_activo():
         raise RuntimeError("WhatsApp sin configurar")
@@ -76,3 +77,5 @@ async def enviar_whatsapp(telefono: str, plantilla: str, parametros: list[str]) 
         )
     if response.is_error:
         raise RuntimeError(f"Meta respondió {response.status_code}: {response.text[:400]}")
+    mensajes = response.json().get("messages") or [{}]
+    return mensajes[0].get("id")
